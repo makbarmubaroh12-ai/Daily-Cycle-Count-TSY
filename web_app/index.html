@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F766E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cycle Count" />
+  <title>Daily Cycle Count — GSheet Mobile App</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top App Bar -->
+    <header class="topbar">
+      <div class="topbar-title">
+        <span class="app-logo" aria-hidden="true">📦</span>
+        <div>
+          <h1>Daily Cycle Count</h1>
+          <p id="topbar-subtitle" class="topbar-sub">Siap menghitung</p>
+        </div>
+      </div>
+      <div id="network-pill" class="network-pill online">
+        <span class="dot"></span>
+        <span id="network-label">Online</span>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="main-content">
+      <!-- TAB 1: TUGAS HARIAN -->
+      <section id="tab-tasks" class="tab-panel active">
+        <div id="offline-banner" class="alert-banner warning hidden">
+          Mode Offline aktif — hasil hitungan disimpan di HP dan otomatis dikirim saat online.
+        </div>
+
+        <div id="setup-banner" class="alert-banner info hidden">
+          <span>Google Sheets Web App URL (<code>/exec</code>) belum diatur.</span>
+          <button type="button" class="btn-link" id="btn-go-settings">Atur Settings</button>
+        </div>
+
+        <!-- Progress Card -->
+        <div class="summary-card">
+          <div class="summary-header">
+            <span>Progress Cycle Count Hari Ini</span>
+            <strong id="progress-pct">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-box">
+              <strong id="stat-total">0</strong>
+              <span>Total</span>
+            </div>
+            <div class="stat-box">
+              <strong id="stat-counted">0</strong>
+              <span>Selesai</span>
+            </div>
+            <div class="stat-box">
+              <strong id="stat-pending">0</strong>
+              <span>Sisa</span>
+            </div>
+            <div class="stat-box">
+              <strong id="stat-variance">0</strong>
+              <span>Selisih</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search + Pull Button -->
+        <div class="search-row">
+          <div class="search-input-wrap">
+            <span class="search-icon">🔍</span>
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Cari SKU, nama, rak, barcode..."
+              autocomplete="off"
+            />
+          </div>
+          <button
+            id="btn-pull-items"
+            type="button"
+            class="icon-btn"
+            title="Tarik Master Item dari Google Sheets"
+          >
+            ↻
+          </button>
+        </div>
+
+        <!-- Zone Chips -->
+        <div id="zone-chips" class="chip-row"></div>
+
+        <!-- Status Chips -->
+        <div id="status-chips" class="chip-row">
+          <button type="button" class="chip active" data-status="all">Semua</button>
+          <button type="button" class="chip" data-status="pending">Belum Dihitung</button>
+          <button type="button" class="chip" data-status="counted">Sudah Dihitung</button>
+          <button type="button" class="chip" data-status="variance">Ada Selisih</button>
+        </div>
+
+        <!-- Items List -->
+        <div id="items-list" class="items-list"></div>
+      </section>
+
+      <!-- TAB 2: RIWAYAT & SYNC -->
+      <section id="tab-sync" class="tab-panel">
+        <div id="sync-status-card" class="sync-card synced">
+          <div class="sync-card-head">
+            <strong id="sync-card-title">Semua Hitungan Sudah Tersinkron</strong>
+            <span id="sync-conn-info" class="muted small">Status: Online</span>
+          </div>
+          <button id="btn-sync-now" type="button" class="btn-primary full hidden">
+            Sync Data ke Google Sheets
+          </button>
+        </div>
+
+        <div class="section-header">
+          <h2 id="history-heading">Riwayat Hitungan (0)</h2>
+          <button id="btn-clear-synced" type="button" class="btn-link hidden">
+            Hapus yang Tersinkron
+          </button>
+        </div>
+
+        <div id="records-list" class="records-list"></div>
+      </section>
+
+      <!-- TAB 3: SETTINGS -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="card">
+          <h2>Koneksi Google Sheets</h2>
+          <div class="form-group">
+            <label for="input-webapp-url">Google Apps Script Web App URL (<code>.../exec</code>)</label>
+            <textarea
+              id="input-webapp-url"
+              rows="3"
+              placeholder="https://script.google.com/macros/s/.../exec"
+            ></textarea>
+            <small id="url-hint" class="muted">
+              Ambil dari Google Sheets → Extensions → Apps Script → Deploy → Manage deployments → Web app URL (berakhiran <code>/exec</code>).
+            </small>
+          </div>
+
+          <div class="form-group">
+            <label for="input-api-key">API Key / Secret (Opsional)</label>
+            <input
+              id="input-api-key"
+              type="text"
+              placeholder="Kosongkan jika API_SECRET di Code.gs kosong"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="input-counter-name">Nama Operator / Penghitung Default</label>
+            <input
+              id="input-counter-name"
+              type="text"
+              placeholder="Contoh: Budi"
+            />
+          </div>
+
+          <label class="toggle-row">
+            <div>
+              <strong>Auto-Sync saat Online</strong>
+              <div class="muted small">Kirim antrean offline otomatis begitu sinyal kembali.</div>
+            </div>
+            <input id="input-auto-sync" type="checkbox" checked />
+          </label>
+
+          <div class="btn-row">
+            <button id="btn-test-conn" type="button" class="btn-secondary">Tes Koneksi</button>
+            <button id="btn-save-settings" type="button" class="btn-primary">Simpan</button>
+          </div>
+
+          <div id="test-result" class="alert-banner hidden"></div>
+        </div>
+
+        <div class="card">
+          <h2>Data Master &amp; Offline Cache</h2>
+          <p id="last-pull-label" class="muted small">Terakhir tarik data: Belum pernah</p>
+          <div class="btn-stack">
+            <button id="btn-settings-pull" type="button" class="btn-tonal">
+              Tarik Master Item dari Google Sheets
+            </button>
+            <button id="btn-load-demo" type="button" class="btn-secondary">
+              Muat Data Contoh Lokal (6 Item)
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Scan Button -->
+    <button id="fab-scan" type="button" class="fab-scan" aria-label="Scan Barcode">
+      <span>📷</span>
+      <span>Scan</span>
+    </button>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button type="button" class="nav-btn active" data-tab="tasks">
+        <span class="nav-icon">📋</span>
+        <span class="nav-text">Tugas</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="sync">
+        <span class="nav-icon-wrap">
+          <span class="nav-icon">🔄</span>
+          <span id="pending-badge" class="badge hidden">0</span>
+        </span>
+        <span class="nav-text">Riwayat &amp; Sync</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-text">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: BARCODE / QR SCANNER -->
+  <div id="modal-scanner" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet full-height">
+      <div class="modal-header">
+        <h3>Scan Barcode / QR</h3>
+        <button type="button" class="icon-close" id="btn-close-scanner">✕</button>
+      </div>
+      <div class="scanner-viewport">
+        <video id="scanner-video" autoplay playsinline muted></video>
+        <div id="html5-qr-reader" class="hidden"></div>
+        <div class="scan-reticle"></div>
+        <div id="scanner-status" class="scanner-status">
+          Menyiapkan kamera...
+        </div>
+      </div>
+      <div class="scanner-manual">
+        <input
+          id="manual-code-input"
+          type="text"
+          placeholder="Atau ketik SKU / Barcode manual..."
+        />
+        <button id="btn-manual-find" type="button" class="btn-primary">Cari</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: INPUT CYCLE COUNT -->
+  <div id="modal-count" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Input Cycle Count</h3>
+        <button type="button" class="icon-close" id="btn-close-count">✕</button>
+      </div>
+      <form id="count-form" class="modal-body">
+        <div class="item-detail-card">
+          <div class="item-badges">
+            <span id="count-sku" class="sku-pill">SKU-001</span>
+            <span id="count-loc" class="loc-pill">Zone A · A-01-01</span>
+          </div>
+          <h4 id="count-name">Nama Item</h4>
+          <p id="count-meta" class="muted small">Barcode: - • Kategori: -</p>
+          <div class="sys-qty-row">
+            <span>System Qty (GSheet)</span>
+            <strong id="count-sys-qty">0 PCS</strong>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="input-physical-qty">Jumlah Fisik (<span id="count-uom">PCS</span>)</label>
+          <div class="qty-stepper">
+            <button type="button" id="btn-qty-minus" class="stepper-btn">−</button>
+            <input
+              id="input-physical-qty"
+              type="number"
+              step="any"
+              min="0"
+              inputmode="decimal"
+              placeholder="0"
+              required
+            />
+            <button type="button" id="btn-qty-plus" class="stepper-btn">+</button>
+          </div>
+          <button type="button" id="btn-match-sys" class="btn-link align-right">
+            ✓ Samakan dengan System Qty
+          </button>
+        </div>
+
+        <div id="live-variance-box" class="variance-banner hidden"></div>
+
+        <div id="reason-group" class="form-group hidden">
+          <label for="select-variance-reason">Alasan Selisih *</label>
+          <select id="select-variance-reason">
+            <option value="Barang Rusak / Expired">Barang Rusak / Expired</option>
+            <option value="Salah Penempatan Rak">Salah Penempatan Rak</option>
+            <option value="Transaksi Masuk/Keluar Belum Diinput">Transaksi Masuk/Keluar Belum Diinput</option>
+            <option value="Salah Hitung Sebelumnya">Salah Hitung Sebelumnya</option>
+            <option value="Satuan (UoM) Berbeda">Satuan (UoM) Berbeda</option>
+            <option value="Barang Hilang / Shrinkage">Barang Hilang / Shrinkage</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="input-notes">Catatan (Opsional)</label>
+          <textarea
+            id="input-notes"
+            rows="2"
+            placeholder="Contoh: Kondisi rak rapi / 2 pcs kemasan rusak"
+          ></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="input-operator">Nama Penghitung / Operator *</label>
+          <input id="input-operator" type="text" placeholder="Contoh: Budi" required />
+        </div>
+
+        <button id="btn-save-count" type="submit" class="btn-primary full large">
+          Simpan Hasil Cycle Count
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
